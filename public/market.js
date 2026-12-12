@@ -27,7 +27,7 @@ const badge=s=>'<div class="avatar">'+esc(s.split(/ +/).slice(0,2).map(x=>x[0]).
 const external=(url,txt)=>/^https?:\/\//i.test(url)?'<a class="source" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(txt)+ic('ext')+'</a>':'';
 const block=(title,body)=>'<div class="block"><h3>'+esc(title)+'</h3><p>'+esc(body)+'</p></div>';
 const kv=(t,val)=>'<div class="kv"><span>'+esc(t)+'</span><b>'+esc(val)+'</b></div>';
-const archive=j=>j.kind.includes('Архив');
+const archive=j=>j.kind.includes('Архив')||j.sourceState==='Архив';
 let d,g,byId,context,filter,alertTimer,state={stars:[],drafts:[],novice:true};
 const inline=JSON.parse($('#pack').textContent);
 let storage='kd.market.1';
@@ -50,7 +50,7 @@ function nav(path){
  $('#rail').innerHTML='<div class="bar logo"><a href="#jobs"><img src="logo.svg" alt="К делу"></a>'+icon('fold','Меню','panel')+'</div>'+
  '<button class="row search" data-do="search" title="Поиск">'+ic('find')+'<span class="hide">Поиск по бирже</span><kbd>Ctrl K</kbd></button><nav>'+
  item('jobs','job','Вакансии',d.jobs.length)+item('experts','users','Исполнители',d.experts.length)+item('saved','save','Избранное',state.stars.length)+item('drafts','mail','Мои отклики',state.drafts.length)+
- '<div class="group">Помощник</div>'+item('dods','star','Додс')+'<div class="group">Тестирование</div>'+item('data','data','Данные и импорт')+
+ '<div class="group">Помощник</div>'+item('dods','star','Додс')+'<div class="group">Тестирование</div>'+item('pairs','swap','Пары')+item('data','data','Данные и импорт')+
  '<button class="nav" data-do="help" title="Правила подбора">'+ic('info')+'<span class="hide">Как работает подбор</span></button>'+
  (!inline?'<a class="nav" href="/#/"><span>'+ic('home')+'</span><span class="hide">Главная страница</span></a>':'')+
  '</nav><button class="account" data-do="switch" title="Переключить роль"><span class="row">'+badge(exp?'И':'З')+'<span class="hide"><b>'+(exp?'Исполнитель':'Заказчик')+'</b><small>Сменить роль</small></span>'+ic('swap')+'</span></button>';
@@ -58,7 +58,7 @@ function nav(path){
 const top=t=>'<header class="bar header"><div class="row">'+icon('fold','Открыть меню','menu','mobile')+'<h1>'+esc(t)+'</h1></div><div class="row">'+icon('help','Как работает подбор','help','headhelp')+icon('notices','Уведомления','bell')+'</div></header>';
 function star(id){const on=state.stars.includes(id);return icon('star:'+id,on?'Из избранного':'В избранное','save',on?'on':'');}
 const itemURL=(id,other)=>'#'+(byId.get(id).company?'jobs':'experts')+'/'+id+(other?'/'+other:'');
-const risk=j=>archive(j)?'Архив':j.kind.startsWith('Заказ')?'Проект с FL.ru':'Тестовый пилот';
+const risk=j=>j.source==='Демо'?'Демо':archive(j)?'Архив':j.kind.startsWith('Заказ')?'Проект с FL.ru':'Тестовый пилот';
 function card(x,p){
  const j=!!x.company,other=p?(j?p.expertId:p.jobId):'',url=itemURL(x.id,other);
  const name=j?x.title:x.name;
@@ -101,7 +101,7 @@ function detail(x,other){
  button('choose',jobView?'Выбрать резюме':'Выбрать вакансию','btn white wide')+
  '<p class="small muted">Тестовый режим. Сообщение останется в этом браузере.</p>':'<p>Совпадений пока нет. Проверьте критерии поиска.</p>')+'</div>'+
  '<div class="aside-foot"><div class="spread">'+external(source.url,source.source||'Источник')+button('facts','Все источники','inline')+'</div>'+
- '<p class="muted small">'+(jobView?'Задача и критерии предложены для теста. Заказчик их не подтверждал.':'Профиль составлен по открытым данным. Участие в проекте не подтверждено.')+'</p></div></div>';
+ '<p class="muted small">'+(source.source==='Демо'?'Вымышленный пример для проверки интерфейса.':jobView?'Задача и критерии предложены для теста. Заказчик их не подтверждал.':'Профиль составлен по открытым данным. Участие в проекте не подтверждено.')+'</p></div></div>';
  const crumb=other&&pair?'<a class="crumb" href="'+itemURL(target.id)+'">'+ic('back')+(jobView?'К резюме':'К вакансии')+'</a>':'<a class="crumb" href="#'+back+'">'+ic('back')+(jobView?'Все вакансии':'Все исполнители')+'</a>';
  main.innerHTML=(pair?'<div class="quick-action">'+button('action',buttonLabel,'btn primary wide')+'</div>':'')+top(title)+'<div class="spread"><div class="row">'+crumb+pill(id)+'</div><div class="row">'+pill(jobView?risk(x):'Тестовый профиль')+star(id)+'</div></div>'+
  '<div class="cols"><section><div class="intro">'+(jobView?'':badge(e.name))+'<div><div class="name">'+esc(name)+'</div><div class="row">'+ic(jobView?'org':'job')+'<b>'+esc(sub)+'</b>'+(x.area?' • '+esc(x.area):'')+'</div></div></div>'+
@@ -169,11 +169,33 @@ function act(){
   state.drafts.unshift({j:j.id,e:e.id,out:jobView,text:area.value.trim()});save();dlg.close();nav(location.hash.slice(1));notify('Сохранено в разделе «Мои отклики»');
  };
 }
+
+function pairPage(page,mode){
+ const all=MarketMatch.recommendations(d,g), both=mode!=='all';
+ const hits=all.filter(p=>p.both),rows=both?hits:all;
+ const last=Math.max(1,Math.ceil(rows.length/12)),n=Math.max(1,Math.min(last,Math.trunc(Number(page))||1));
+ const address=k=>'#pairs/'+k+'/'+(both?'both':'all');
+ const tab=(v,title,current)=>'<a class="btn'+(current?' primary':'')+'" href="#pairs/1/'+v+'">'+esc(title)+'</a>';
+ const turn=(k,t)=>'<a class="btn" href="'+address(k)+'">'+t+'</a>';
+ main.innerHTML=top('Подбор в обе стороны')+
+  '<p class="muted">В разделе «Оба списка» задача и профиль входят в первые пять рекомендаций друг для друга. Это результат подбора. Участники ещё не согласовали пилот.</p>'+
+  '<div class="line block">'+tab('both','Оба списка ('+hits.length+')',both)+tab('all','Все пары ('+all.length+')',!both)+
+  (rows.length?button('csv:'+(both?'both':'all'),'Скачать CSV','btn','download'):'')+'</div>'+
+  '<div class="grid">'+rows.slice(12*(n-1),12*n).map(p=>
+    '<article class="card" data-url="'+itemURL(p.jobId,p.expertId)+'"><div class="meta">'+pill(d.categories[p.j.tags[0]],'white')+pill(risk(p.j),'white')+'</div>'+
+    '<h3><a href="'+itemURL(p.jobId,p.expertId)+'">'+esc(p.j.title)+'</a></h3>'+
+    '<p class="muted">'+esc(p.j.company)+' → '+esc(p.e.name)+'</p>'+
+    '<p class="small">'+esc(p.common)+'</p><div class="line"><a class="inline" href="'+itemURL(p.jobId,p.expertId)+'">Вакансия '+ic('go')+'</a>'+
+    '<a class="inline" href="'+itemURL(p.expertId,p.jobId)+'">Резюме '+ic('go')+'</a></div></article>'
+    ).join('')+'</div>'+
+  (!rows.length?'<div class="empty">В этом наборе таких пар пока нет.</div>':'')+
+  (last>1?'<div class="line block">'+(n>1?turn(n-1,'Назад'):'')+'<span>'+n+' из '+last+'</span>'+(n<last?turn(n+1,'Дальше'):'')+'</div>':'');
+}
 function info(){
  const n=new Set(d.jobs.map(j=>j.entity).filter(Boolean)).size;
  main.innerHTML=top('Данные и импорт')+'<p>Тестовая выборка за '+esc(d.asOf)+'. Карточки не публикуются и не создают аккаунтов.</p><div class="grid">'+
  [['Заказчики',n,'различных названий после очистки'],['Вакансии и проекты',d.jobs.length,'включая архив и анонимные задачи'],['Исполнители',d.experts.length,'частные специалисты и команды']].map(([t,q,s])=>'<div class="panel"><h3>'+t+'</h3><h1 style="margin:15px 0">'+q+'</h1><p class="small muted">'+s+'</p></div>').join('')+'</div>'+
- block('Как читать данные','Ссылки на объявления и портфолио доступны в карточках. Подборки основаны на открытых сведениях. Вакансии показывают спрос на навык, условия пилота предложены для теста. Названия компаний могут включать агентства и бренды.')+
+ block('Как читать данные',d===window.marketExample?'Все записи в демо вымышлены. Для работы со своей выборкой загрузите JSON.':'Ссылки на объявления и портфолио доступны в карточках. Подборки основаны на открытых сведениях. Вакансии показывают спрос на навык, условия пилота предложены для теста. Названия компаний могут включать агентства и бренды.')+
  block('Обмен данными','Загрузите JSON версии 1, чтобы пересчитать пары в этой вкладке. Текущий набор можно скачать со списком пяти лучших совпадений в каждую сторону. Один и тот же вариант хранится один раз.')+
  '<div class="line block">'+button('export','Скачать JSON','btn primary','download')+button('import','Загрузить JSON')+button('reset','Очистить мои действия','linkbtn')+'</div>';
 }
@@ -184,6 +206,7 @@ function render(){
  let path=location.hash.slice(1)||'jobs/'+d.jobs[0].id;
  const [part,id,other]=path.split('/');
  if((part==='jobs'||part==='experts')&&byId.has(id))detail(byId.get(id),other);
+ else if(part==='pairs')pairPage(id,other);
  else if(part==='data')info();
  else if(part==='drafts')main.innerHTML=top('Мои отклики')+'<p class="muted">Отклики и приглашения сохранены в этом браузере. Никто из участников их не получит.</p>'+state.drafts.map((m,i)=>'<div class="note"><div class="spread"><h3>'+esc(byId.get(m.j).company)+' ↔ '+esc(byId.get(m.e).name)+'</h3>'+pill(m.out?'Отклик':'Приглашение')+'</div><p class="block">'+esc(m.text)+'</p><div class="line block"><a class="inline" href="'+itemURL(m.j,m.e)+'">Вакансия →</a><a class="inline" href="'+itemURL(m.e,m.j)+'">Резюме →</a>'+button('del:'+i,'Удалить','linkbtn')+'</div></div>').join('')+(!state.drafts.length?'<div class="empty">Сохраните первый отклик в карточке вакансии.</div><a class="btn primary" href="#jobs">К вакансиям</a>':'');
  else if(part==='dods')main.innerHTML=top('Додс')+'<p>Выберите, какая помощь нужна при отклике.</p><div class="line block">'+button('novice','Ищу первый проект',state.novice?'btn primary':'btn')+button('pro','Есть опыт',!state.novice?'btn primary':'btn')+'</div>'+block(state.novice?'Помочь с ответом':'Проверить условия',state.novice?'В открытой вакансии нажмите «Откликнуться», затем «Помочь с ответом». Додс предложит черновик, объяснит, что уточнить и почему рано обещать сроки.':'Сопоставьте задачу с портфолио. При подготовке отклика Додс выделит неподтверждённые требования и предложит обсудить границы пилота.')+block('Как устроено демо','Текст формируется по шаблону из полей выбранной пары. Данные не отправляются в языковую модель.')+'<div class="line block"><a class="btn primary" href="#jobs/'+d.jobs[0].id+'">Попробовать на вакансии</a></div>';
@@ -217,6 +240,11 @@ document.addEventListener('click',ev=>{
  case 'notices':open('Уведомления','<p>Сохранено откликов и приглашений — '+state.drafts.length+'. В избранном — '+state.stars.length+'.</p><a class="btn" href="#drafts">Мои отклики</a>');break;
  case 'help':open('Как работает подбор',block('1. Общее направление','У исполнителя должна быть компетенция по основному процессу. Свои заказы и несовместимые известные сроки или суммы исключаются.')+block('2. Ранжирование','Сначала учитываем покрытие навыков, совпадение инструментов и примеры работ по задаче. Неизвестные цена и срок не дают бонуса. Число совпадений показывает охват навыков, а не вероятность успеха.')+block('3. Проверка пары','Откройте резюме из вакансии или наоборот. По кнопке «Сменить роль» сохранится выбранная пара. Вакансии и резюме моделируют сценарий, ни один участник не зарегистрирован автоматически.')+'<div class="block"><a class="inline" href="#data">Данные и импорт →</a></div>');break;
  case 'import':$('#upload').click();break;
+ case 'csv':{
+ const list=MarketMatch.recommendations(d,g).filter(x=>v==='all'||x.both);
+ const a=document.createElement('a');a.download='K-delu-'+(v==='all'?'pairs':'both')+'.csv';
+ a.href=URL.createObjectURL(new Blob([MarketMatch.recommendationsCSV(list)],{type:'text/csv;charset=utf-8'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);break;}
  case 'export':{
  const a=document.createElement('a');a.download='K-delu-data.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({...d,pairs:MarketMatch.shortlist(g)})],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);break;}
  case 'reset':open('Очистить действия?','<p>Избранное и черновики этого тестового набора будут удалены из браузера.</p>'+button('confirmReset','Очистить')+button('close','Отмена','linkbtn'));break;

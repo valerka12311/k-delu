@@ -72,7 +72,35 @@
     }
     return Array.from(links.values());
   }
-  const api={validate,evaluate,index,shortlist};
+
+  function recommendations(dataset, graph) {
+    const byId=new Map([...dataset.jobs,...dataset.experts].map(x=>[x.id,x]));
+    const out=shortlist(graph).map(p=>{
+      const j=byId.get(p.jobId),e=byId.get(p.expertId),a=evaluate(j,e);
+      const common=a.matched.map(k=>dataset.categories[k]).concat(a.tools);
+      const missing=a.remaining.map(k=>dataset.categories[k]).concat(a.unknownTools);
+      if(j.budget==null || e.price==null)missing.push('Цена');
+      if(j.days==null || e.days==null)missing.push('Срок');
+      return {...p,both:!!(p.forJob&&p.forExpert),j,e,
+        common:[...new Set(common)].join(', '),missing:[...new Set(missing)].join(', ')};
+    });
+    return out.sort((a,b)=>Number(b.both)-Number(a.both)||b.rank-a.rank);
+  }
+
+  function recommendationsCSV(rows) {
+    // All values are literal. Prevent spreadsheet apps from evaluating imported text.
+    const quote=v=>{
+      let t=String(v??'').replace(/[\r\n\t]+/g,' ');
+      if(/^[\s\u0000-\u001f]*[=+\-@＝＋－＠]/.test(t))t="'"+t;
+      return '"'+t.replaceAll('"','""')+'"';
+    };
+    const head=['ID задачи','ID профиля','В чьём списке','Заказчик','Название','Исполнитель',
+      'У заказчика','У исполнителя','Баллы','Совпадения','Уточнить','Тип публикации','Источник задачи','Источник профиля'];
+    const values=rows.map(p=>[p.jobId,p.expertId,p.both?'Оба списка':p.forJob?'Для заказчика':'Для исполнителя',
+      p.j.company,p.j.title,p.e.name,p.forJob,p.forExpert,p.rank,p.common,p.missing,p.j.kind,p.j.url,p.e.url]);
+    return '\uFEFF'+[head,...values].map(line=>line.map(quote).join(';')).join('\r\n');
+  }
+  const api={validate,evaluate,index,shortlist,recommendations,recommendationsCSV};
   if(typeof module!=='undefined' && module.exports) module.exports=api;
   else root.MarketMatch=api;
 })(globalThis);
