@@ -299,3 +299,10 @@ tr.review td { background: #fff8e6; }
 .setup .samples { margin: 1rem 0; }
 .setup .samples input { margin-top: .5rem; height: auto; font-size: .85rem; }
 .setup .samples [role="status"]:not(:empty) { padding: .8rem; background: white; border-radius: 10px; }
+
+/* Сохранить доступность всех разделов на узких экранах. */
+@media(max-width:980px){
+  .topbar{flex-wrap:wrap}
+  .topbar .nav{order:3;width:100%;margin-left:0;overflow-x:auto;flex-wrap:nowrap}
+  .topbar .nav a{white-space:nowrap;flex-shrink:0;padding-inline:.5rem}
+}
